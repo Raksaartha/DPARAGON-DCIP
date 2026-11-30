@@ -84,6 +84,12 @@ export async function createDcipApi() {
       return checked(await supabase.from('material_items').update({ retired: true })
         .match(scope).eq('retired', false).select('id').single())
     },
+    async renameMaterialOption(scope, id, value) {
+      return checked(await supabase.rpc('rename_dcip_material_option', {
+        p_division:scope.division_id, p_position:scope.position_id,
+        p_item:scope.item_id, p_option:id, p_value:value
+      }))
+    },
     async changeMaterialOption(scope, value, removeId) {
       const matches = catalog.filter(row => row.division_code === scope.division_id &&
         row.position_code_id === scope.position_id && row.item_id === scope.item_id)
