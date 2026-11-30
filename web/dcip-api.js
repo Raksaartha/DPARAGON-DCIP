@@ -69,6 +69,17 @@ export async function createDcipApi() {
         p_division_id: divisionId, p_position_id: positionId, p_name: name
       }))
     },
+    async savedChecklistRooms(divisionId, positionId, propertyId) {
+      const rows = await readPages(() => supabase.from('inspections').select('id,location_id')
+        .eq('division_id', divisionId).eq('position_id', positionId).eq('property_id', propertyId), ['id'])
+      return [...new Set(rows.map(row => row.location_id))]
+    },
+    async manageRoomChecklist(divisionId, positionId, locations, items, action, newName) {
+      return checked(await supabase.rpc('manage_room_checklist', {
+        p_division: divisionId, p_position: positionId, p_locations: locations,
+        p_items: items, p_action: action, p_new_name: newName || null
+      }))
+    },
     async retireChecklistComponent(scope) {
       return checked(await supabase.from('material_items').update({ retired: true })
         .match(scope).eq('retired', false).select('id').single())
@@ -90,7 +101,7 @@ export async function createDcipApi() {
       }).select('id').single())
     },
     async rmisMuat() {
-      const tables = ['divisions', 'properties', 'cities', 'areas', 'position_codes', 'division_position_codes', 'locations', 'material_items', 'material_options']
+      const tables = ['divisions', 'properties', 'cities', 'areas', 'position_codes', 'division_position_codes', 'locations', 'material_items', 'material_options', 'room_checklist_components']
       const values = await Promise.all(tables.map(table => readPages(
         () => supabase.from(table).select('*'),
         table === 'division_position_codes' ? ['division_id', 'position_id'] :
@@ -125,12 +136,13 @@ export async function createDcipApi() {
           option_id: option.id,
           retired: option.retired === true,
           item_retired: item?.retired === true,
+          room_only: item?.room_only === true,
           option_type: option.option_type,
           option_value: option.value,
           option_order: option.display_order
         }
       }).sort((a, b) => a.item_order - b.item_order || a.option_order - b.option_order)
-      return {master, katalog: catalog, divisionPositions: data.division_position_codes}
+      return {master, katalog: catalog, divisionPositions: data.division_position_codes, roomComponents: data.room_checklist_components}
     },
     async rmisBacaInspeksi(divisionId, locationId) {
       const inspections = await readPages(() => {
