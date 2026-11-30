@@ -405,7 +405,8 @@ function renderMasterAddDialog(kind,notice='',city=''){
   const typeName=isDivision?'divisi':isProperty?'properti':kind==='city'?'kota':isPositionCode?'kode posisi':'area',title=isPositionCode?'Tambah Kode Posisi':`Tambah ${typeName[0].toLocaleUpperCase('id-ID')}${typeName.slice(1)}`,label=`Nama ${typeName}`,placeholder=kind==='city'?'Contoh: YOGYAKARTA':isDivision?'Contoh: OPERASIONAL':isProperty?"Contoh: D'PARAGON SUDIRMAN":isPositionCode?'Contoh: Kamar':'Contoh: Parkiran';
   dialog.innerHTML=`<form class="modal-body" id="add-master-form" data-add-master="${kind}"><div class="modal-header"><div><h2 id="master-add-title">${title}</h2><p class="muted small">Masukkan ${label} baru.</p></div><button type="button" class="secondary modal-close" data-close-dialog aria-label="Tutup">×</button></div>${notice?`<p class="modal-notice error" role="alert">${esc(notice)}</p>`:''}<div class="field"><label for="new-master-value">${label}</label><input id="new-master-value" class="${isUppercase?'uppercase-input':''}" name="value" maxlength="80" autocomplete="off" placeholder="${esc(placeholder)}" required></div>${isProperty?`<div class="field"><label for="new-property-city">Kota</label><input id="new-property-city" name="city" list="property-city-options" class="uppercase-input" maxlength="80" value="${esc(city)}" placeholder="Contoh: YOGYAKARTA" required><datalist id="property-city-options">${cityChoices().filter(name=>name!==unassignedCity).map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist></div>`:''}<div class="modal-actions"><button type="button" class="secondary" data-close-dialog>Batal</button><button type="submit">Simpan</button></div></form>`;
 }
-function renderLocationDialog(notice=''){const dialog=document.getElementById('location-dialog');dialog.innerHTML=`<form class="modal-body" id="add-location-form"><div class="modal-header"><div><h2 id="location-title">Tambah Nama / Nomor Lokasi</h2><p class="muted small">${esc(prop()?.name||'')} · Area ${esc(s.areaPosition)}</p></div><button type="button" class="secondary modal-close" data-close-dialog aria-label="Tutup">×</button></div>${notice?`<p class="modal-notice error" role="alert">${esc(notice)}</p>`:''}<div class="field"><label for="new-location">Nama / Nomor Lokasi</label><input id="new-location" class="uppercase-input" name="value" maxlength="80" autocomplete="off" placeholder="Contoh: 101 atau Parkiran Utara" required></div><div class="modal-actions"><button type="button" class="secondary" data-close-dialog>Batal</button><button type="submit">Tambah Lokasi</button></div></form>`;}
+const isIndoorArea = area => normalizeMasterValue(area).replace(/\s+/g, '') === 'DIDALAMKAMAR';
+function renderLocationDialog(notice=''){const dialog=document.getElementById('location-dialog');dialog.innerHTML=`<form class="modal-body" id="add-location-form"><div class="modal-header"><div><h2 id="location-title">Tambah Nama / Nomor Lokasi</h2><p class="muted small">${esc(prop()?.name||'')} · Area ${esc(s.areaPosition)}</p></div><button type="button" class="secondary modal-close" data-close-dialog aria-label="Tutup">×</button></div>${notice?`<p class="modal-notice error" role="alert">${esc(notice)}</p>`:''}${isIndoorArea(s.areaPosition)?`<div class="field"><label for="location-entry-mode">Cara menambah kamar</label><select id="location-entry-mode"><option value="single">Satu kamar</option><option value="range">Rentang nomor</option></select></div><div id="room-range-fields" class="hidden"><div class="field"><label for="room-start">Nomor awal</label><input id="room-start" name="roomStart" type="number" inputmode="numeric" min="1" max="2147483647" required disabled></div><div class="field"><label for="room-end">Nomor akhir</label><input id="room-end" name="roomEnd" type="number" inputmode="numeric" min="1" max="2147483647" required disabled></div><p class="muted small">Maksimal 500 kamar per pengisian. Nomor yang sudah ada akan dilewati.</p></div>`:''}<div class="field"><label for="new-location">Nama / Nomor Lokasi</label><input id="new-location" class="uppercase-input" name="value" maxlength="80" autocomplete="off" placeholder="Contoh: 101 atau Parkiran Utara" required></div><div class="modal-actions"><button type="button" class="secondary" data-close-dialog>Batal</button><button type="submit">Tambah Lokasi</button></div></form>`;}
 function openSettingsDialog(){if(!canManageDcip())return;settingsNotice='';manageDivisionId=divisions.some(d=>d.id===s.division)?s.division:(divisions.some(d=>d.id===manageDivisionId)?manageDivisionId:(divisions[0]?.id||''));managePropertyId=props.some(p=>p.id===s.property)?s.property:(props.some(p=>p.id===managePropertyId)?managePropertyId:(props[0]?.id||''));manageAreaPosition=areaPositions.includes(s.areaPosition)?s.areaPosition:(areaPositions.includes(manageAreaPosition)?manageAreaPosition:(areaPositions[0]||''));managePositionCode=divisionPositionNames(manageDivisionId)[0]||'';renderSettingsDialog();document.getElementById('settings-dialog').showModal();loadAdminRequests();}
 function openMasterAddDialog(kind){renderMasterAddDialog(kind);const dialog=document.getElementById('master-add-dialog');dialog.showModal();dialog.querySelector('#new-master-value').focus();}
 function openLocationDialog(){renderLocationDialog();const dialog=document.getElementById('location-dialog');dialog.showModal();dialog.querySelector('#new-location').focus();}
@@ -421,7 +422,11 @@ function updateProgress(){if(!all.length)return;const n=count();document.getElem
 function render(){if(rmisLive)positionCodes=divisionPositionNames(s.division);for(const d of Object.values(s.data)){if(d.spec==='Tidak berlaku'||d.spec==='Tidak tersedia')d.spec='';}if(s.page==='check'&&!editingRecordKey){const available=availablePositionCodes();if(available.length&&!available.includes(s.position))s.position=available[0];}groups=rmisLive?rmisGroups(s.position):(({Kamar:roomGroups,'Kamar Mandi':bathroomGroups,Balkon:balconyGroups})[s.position]||legacyGroups);all=groups.flatMap(g=>g.items);s.cat=Math.max(0,Math.min(Number(s.cat)||0,groups.length-1));let html='';
 if(s.page==='home'){
   const availableLocations=getAvailableLocations(s.property,s.areaPosition);
-  html+=title('Pendataan Lokasi')+`<p class="muted">Pilih divisi, kota, properti, area, dan nama atau nomor lokasi.</p>${proposalNotice?`<p class="modal-notice" role="status">${esc(proposalNotice)}</p>`:''}<section class="identity-panel"><div class="field">${activeProfile?.role!=='admin'&&activeProfile?.division_id?'<label>Divisi Anda</label><div class="division-readonly">'+esc(getDivision()?.name||activeProfile.division_id)+'</div>':`<label for="division">Divisi</label><select id="division" required><option value="" disabled ${s.division?'':'selected'} hidden>Pilih divisi</option>${divisions.map(d=>`<option value="${esc(d.id)}" ${d.id===s.division?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`}</div><div class="field"><label for="city">Kota</label><select id="city" ${!getDivision()?'disabled':''} required><option value="" disabled ${s.city?'':'selected'} hidden>Pilih kota</option>${cityChoices().map(c=>`<option value="${esc(c)}" ${c===s.city?'selected':''}>${esc(c===unassignedCity?'Belum ditetapkan':c)}</option>`).join('')}</select></div><div class="field"><label for="property">Properti</label><select id="property" required ${s.city?'':'disabled'}><option value="" disabled ${s.property?'':'selected'} hidden>Pilih properti</option>${props.filter(p=>(p.city||unassignedCity)===s.city).map(p=>`<option value="${esc(p.id)}" ${p.id===s.property?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div class="field"><label for="area-position">Area</label><select id="area-position" required><option value="" disabled ${s.areaPosition?'':'selected'} hidden>Pilih area</option>${areaPositions.map(x=>`<option value="${esc(x)}" ${x===s.areaPosition?'selected':''}>${esc(x)}</option>`).join('')}</select></div><div class="field"><label for="room">Nama / Nomor Lokasi</label><div class="location-control"><select id="room" required ${!prop()||!s.areaPosition||!availableLocations.length?'disabled':''}><option value="" disabled ${s.room?'':'selected'} hidden>${!prop()||!s.areaPosition?'Pilih properti dan area':availableLocations.length?'Pilih nama / nomor lokasi':'Belum ada lokasi; tekan + untuk menambahkan'}</option>${availableLocations.map(x=>`<option value="${esc(x.name)}" ${x.name===s.room?'selected':''}>${esc(x.name)}</option>`).join('')}</select><button type="button" class="secondary plus-button" data-act="add-location" ${isDivisionAdmin()?'hidden style="display:none"':''} aria-label="Tambah nama atau nomor lokasi" title="Tambah lokasi" ${!prop()||!s.areaPosition?'disabled':''}>+</button></div></div>${positionCodes.length?'':'<p class="error small" role="alert">Tambahkan Kode Posisi melalui Pengaturan sebelum memulai.</p>'}<button class="full" data-act="start" ${!getDivision()||!prop()||!s.areaPosition||!s.room.trim()||!positionCodes.length?'disabled':''}>Mulai pendataan</button></section><div class="actions"><button class="secondary" data-act="history">Riwayat pendataan</button><button class="secondary" data-act="request" ${!getDivision()?'disabled':''}>Ajukan usulan</button></div>`;
+  if (isIndoorArea(s.areaPosition)) {
+    const collator = new Intl.Collator('id-ID', {numeric:true});
+    availableLocations.sort((a,b)=>collator.compare(a.name,b.name));
+  }
+  html+=title('Pendataan Lokasi')+`<p class="muted">Pilih divisi, kota, properti, area, dan nama atau nomor lokasi.</p>${proposalNotice?`<p class="modal-notice" role="status">${esc(proposalNotice)}</p>`:''}<section class="identity-panel"><div class="field">${activeProfile?.role!=='admin'&&activeProfile?.division_id?'<label>Divisi Anda</label><div class="division-readonly">'+esc(getDivision()?.name||activeProfile.division_id)+'</div>':`<label for="division">Divisi</label><select id="division" required><option value="" disabled ${s.division?'':'selected'} hidden>Pilih divisi</option>${divisions.map(d=>`<option value="${esc(d.id)}" ${d.id===s.division?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`}</div><div class="field"><label for="city">Kota</label><select id="city" ${!getDivision()?'disabled':''} required><option value="" disabled ${s.city?'':'selected'} hidden>Pilih kota</option>${cityChoices().map(c=>`<option value="${esc(c)}" ${c===s.city?'selected':''}>${esc(c===unassignedCity?'Belum ditetapkan':c)}</option>`).join('')}</select></div><div class="field"><label for="property">Properti</label><select id="property" required ${s.city?'':'disabled'}><option value="" disabled ${s.property?'':'selected'} hidden>Pilih properti</option>${props.filter(p=>(p.city||unassignedCity)===s.city).map(p=>`<option value="${esc(p.id)}" ${p.id===s.property?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div><div class="field"><label for="area-position">Area</label><select id="area-position" required><option value="" disabled ${s.areaPosition?'':'selected'} hidden>Pilih area</option>${areaPositions.map(x=>`<option value="${esc(x)}" ${x===s.areaPosition?'selected':''}>${esc(x)}</option>`).join('')}</select></div><div class="field"><label for="room">Nama / Nomor Lokasi</label><div class="location-control"><select id="room" required ${!prop()||!s.areaPosition||!availableLocations.length?'disabled':''}><option value="" disabled ${s.room?'':'selected'} hidden>${!prop()||!s.areaPosition?'Pilih properti dan area':availableLocations.length?'Pilih nama / nomor lokasi':'Belum ada lokasi; tekan + untuk menambahkan'}</option>${availableLocations.map(x=>`<option value="${esc(x.name)}" ${x.name===s.room?'selected':''}>${esc(x.name)}</option>`).join('')}</select><button type="button" class="secondary plus-button" data-act="add-location" aria-label="Tambah nama atau nomor lokasi" title="Tambah lokasi" ${!prop()||!s.areaPosition?'disabled':''}>+</button></div></div>${positionCodes.length?'':'<p class="error small" role="alert">Tambahkan Kode Posisi melalui Pengaturan sebelum memulai.</p>'}<button class="full" data-act="start" ${!getDivision()||!prop()||!s.areaPosition||!s.room.trim()||!positionCodes.length?'disabled':''}>Mulai pendataan</button></section><div class="actions"><button class="secondary" data-act="history">Riwayat pendataan</button><button class="secondary" data-act="request" ${!getDivision()?'disabled':''}>Ajukan usulan</button></div>`;
 }if(s.page==='check'){
   const positionField=positionSelector();
   html+=`<div class="actions check-top-actions"><button class="secondary" data-act="back">← Kembali</button></div><section class="identity-panel check-identity-panel"><div class="check-location-header">`+title(locationDisplayName(s.room,s.areaPosition).toLocaleUpperCase('id-ID'))+`<p class="muted">Divisi ${esc(getDivision()?.name||"")} · ${esc(prop().name)} · Area ${esc(s.areaPosition)}</p></div>${locationDeleteError?`<p class="error" role="alert">${esc(locationDeleteError)}</p>`:''}${savedPositionPanel()}</section>${positionNotice?`<p class="${positionNotice.startsWith('Gagal')?'error':'good'} small" role="status">${esc(positionNotice)}</p>`:''}${proposalNotice?`<p class="modal-notice" role="status">${esc(proposalNotice)}</p>`:''}${positionStatus()}<button type="button" class="secondary full request-entry-button" data-act="request">Ajukan usulan katalog</button>`;
@@ -989,8 +994,53 @@ locationDialog.addEventListener('input',e=>{
   const start=input.selectionStart,end=input.selectionEnd,upper=input.value.toLocaleUpperCase('id-ID');
   if(upper!==input.value){input.value=upper;input.setSelectionRange(start,end);}
 });
+locationDialog.addEventListener('change', event => {
+  if (event.target.id !== 'location-entry-mode') return;
+  const range = event.target.value === 'range';
+  const form = event.target.form;
+  form.elements.value.disabled = range;
+  form.elements.value.closest('.field').classList.toggle('hidden', range);
+  form.querySelector('#room-range-fields').classList.toggle('hidden', !range);
+  form.elements.roomStart.disabled = !range;
+  form.elements.roomEnd.disabled = !range;
+});
 locationDialog.addEventListener('submit',async e=>{
   if(e.target.id!=='add-location-form')return;e.preventDefault();if(locationSaving)return;
+  const form = e.target;
+  if (form.querySelector('#location-entry-mode')?.value === 'range') {
+    if (!prop() || !isIndoorArea(s.areaPosition)) return;
+    const start = form.elements.roomStart.valueAsNumber;
+    const end = form.elements.roomEnd.valueAsNumber;
+    const total = end - start + 1;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || total < 1 || total > 500) {
+      form.elements.roomEnd.setCustomValidity('Masukkan rentang dari kecil ke besar, maksimal 500 kamar.');
+      form.elements.roomEnd.reportValidity();
+      form.elements.roomEnd.setCustomValidity('');
+      return;
+    }
+    const areaId = rmisType('AREA').find(row => row.name === s.areaPosition)?.master_id;
+    const button = form.querySelector('button[type="submit"]');
+    locationSaving = true;
+    button.disabled = true;
+    try {
+      const added = await rmisCall('rmisTambahRentangKamar', s.property, areaId, start, end);
+      await loadMasterData();
+      proposalNotice = `${added} kamar ditambahkan. ${total-added} nomor sudah ada.`;
+      locationDialog.close();
+      render();
+    } catch (error) {
+      renderLocationDialog(error.message || 'Gagal menambahkan rentang kamar.');
+      const mode = locationDialog.querySelector('#location-entry-mode');
+      mode.value = 'range';
+      mode.dispatchEvent(new Event('change', {bubbles:true}));
+      locationDialog.querySelector('#room-start').value = start;
+      locationDialog.querySelector('#room-end').value = end;
+    } finally {
+      locationSaving = false;
+      button.disabled = false;
+    }
+    return;
+  }
   const input=e.target.elements.value,name=String(input.value||'').trim().toLocaleUpperCase('id-ID');if(!name||!s.property||!s.areaPosition)return;
   const key=makeLocationKey(s.property,s.areaPosition,name);
   if(locations.some(x=>makeLocationKey(x.propertyId,x.areaPosition,x.name)===key)){renderLocationDialog('Nama / Nomor Lokasi sudah terdaftar untuk properti dan posisi ini.');document.getElementById('new-location').value=name;document.getElementById('new-location').focus();return;}
@@ -1027,7 +1077,7 @@ root.addEventListener('input',e=>{let t=e.target;if(t.dataset.custom){let id=t.d
 root.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled||saving||deletingLocation||deletingPositionRecord)return;
   switch(b.dataset.act){
-    case 'add-location':if(!isDivisionAdmin()&&prop()&&s.areaPosition)openLocationDialog();break;
+    case 'add-location':if(prop()&&s.areaPosition)openLocationDialog();break;
     case 'saved-position':openPositionRecordDialog(b.dataset.position);break;
     case 'restore-position':restorePosition(b.dataset.position);break;
     case 'mark-position-absent':markPositionAbsent();break;
@@ -1219,7 +1269,7 @@ async function startAuthenticatedApp() {
   const authApp = document.getElementById('auth-app');
   const app = document.getElementById('app');
   const settingsButton = document.getElementById('open-settings');
-  const {createDcipApi} = await import('./dcip-api.js?v=city-catalog');
+  const {createDcipApi} = await import('./dcip-api.js?v=room-range');
   dcipApi = await createDcipApi();
   async function showSession() {
     const profile = await dcipApi.currentProfile();
