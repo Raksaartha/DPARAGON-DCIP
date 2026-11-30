@@ -29,6 +29,7 @@ function syncDcipToSheets() {
     const previous = readSyncState_(stateSheet);
     const db = loadDatabase_(config);
     const next = {};
+    syncSpektek_(spreadsheet, db);
 
     next['MASTER DATA'] = syncSheet_(
       spreadsheet, DCIP_SYNC.SHEETS.master, DCIP_SYNC.HEADERS.master,
@@ -106,7 +107,7 @@ function getConfig_() {
 }
 
 function loadDatabase_(config) {
-  const names = ['divisions','properties','areas','position_codes','locations','material_items','material_options','inspections','inspection_answers','user_profiles','division_position_status','catalog_requests'];
+  const names = ['divisions','properties','areas','position_codes','locations','material_items','material_options','inspections','inspection_answers','user_profiles','division_position_status','catalog_requests','cities'];
   const result = {};
   names.forEach(name => result[name] = fetchTable_(config, name));
   return result;
@@ -156,6 +157,10 @@ function buildMasterRows_(db) {
   };
 
   pushGroup('DIVISI', db.divisions, row => row.name, row => ['', '', row.name], ['TEKNIS','INVENTORY','RD']);
+  pushGroup('KOTA', db.cities || [], row => row.name, () => ['', '', '']);
+  pushGroup('KOMPONEN', (db.material_items || []).filter(row => !row.retired)
+    .map(row => ({...row, id: JSON.stringify([row.division_id, row.position_id, row.id])})),
+    row => row.name, row => ['', '', row.division_id]);
   pushGroup('PROPERTI', db.properties, row => row.name, () => ['', '', '']);
   pushGroup('AREA', db.areas, row => row.name, () => ['', '', ''], ['Didalam Kamar','Diluar Kamar']);
   pushGroup('KODE_POSISI', db.position_codes, row => row.name, () => ['', '', ''], ['KAMAR','KAMAR MANDI','BALKON','FASUM']);
@@ -560,4 +565,29 @@ function syncOneInspection_(config, id, division) {
   }
   state[name] = [...(state[name] || []).filter(key => !key.startsWith(prefix)), ...byKey.keys()];
   writeSyncState_(stateSheet, state);
+}
+
+function syncSpektek_(spreadsheet, db) {
+  const sheet = spreadsheet.getSheetByName('SPEKTEK') || spreadsheet.insertSheet('SPEKTEK');
+  const headers = ['DIVISI', 'KODE POSISI', 'KOMPONEN', 'SPESIFIKASI MATERIAL'];
+  const key = row => JSON.stringify([row.division_id, row.position_id, row.item_id || row.id]);
+  const items = new Map(db.material_items.filter(row => !row.retired).map(row => [key(row), row]));
+  const divisions = new Map(db.divisions.map(row => [row.id, row.name]));
+  const positions = new Map(db.position_codes.map(row => [row.id, row.name]));
+  const rows = db.material_options.filter(row => !row.retired && row.option_type === 'REGULER' && items.has(key(row)))
+    .map(row => [divisions.get(row.division_id) || row.division_id, positions.get(row.position_id) || row.position_id,
+      items.get(key(row)).name, row.value])
+    .sort((a, b) => {
+      for (let i = 0; i < headers.length; i++) {
+        const comparison = String(a[i]).localeCompare(String(b[i]), 'id', {numeric:true});
+        if (comparison) return comparison;
+      }
+      return 0;
+    });
+  const oldLength = sheet.getLastRow();
+  const data = [headers, ...rows];
+  if (data.length > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), data.length - sheet.getMaxRows());
+  const safe = value => /^[=+\-@]/.test(String(value)) ? "'" + value : value;
+  sheet.getRange(1, 1, data.length, headers.length).setValues(data.map(row => row.map(safe)));
+  if (oldLength > data.length) sheet.getRange(data.length + 1, 1, oldLength - data.length, headers.length).clearContent();
 }
