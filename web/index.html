@@ -541,11 +541,84 @@ async function openBulkChecklistTools(scope) {
     roomList.innerHTML = '<legend>Kamar terdata di properti ini</legend><p class="error">Daftar kamar gagal dimuat.</p>';
   }
 }
+function openMaterialOptionEditor(entry) {
+  const dialog = document.getElementById('checklist-tools');
+  const scope = {division_id:s.division, position_id:rmisPosition(s.position)?.master_id, item_id:entry[0]};
+  const available = () => rmisOptions(s.position).filter(row => row.item_id === entry[0] && row.option_type === 'REGULER' && !row.retired);
+  let selected = '';
+  let busy = false;
+  function show(mode = 'list') {
+    const editing = mode === 'edit';
+    const isList = mode === 'list';
+    const option = available().find(row => row.option_id === selected);
+    const field = isList
+      ? '<div class="field"><label for="material-choice">Spesifikasi material</label><select id="material-choice" name="option">' +
+        options(available().map(row=>[row.option_id,row.option_value]),selected,'Pilih spesifikasi')+'</select></div>'
+      : '<div class="field"><label for="material-value">'+(editing?'Nama spesifikasi':'Spesifikasi baru')+
+        '</label><input id="material-value" name="value" maxlength="120" required value="'+esc(editing?option?.option_value:'')+'"></div>';
+    const actions = isList
+      ? '<button type="button" data-add>Tambah</button><button type="button" class="secondary" data-edit>Edit</button><button type="button" class="danger-button" data-delete>Hapus</button>'
+      : '<button type="button" class="secondary" data-back>Batal</button><button type="submit">Simpan</button>';
+    dialog.innerHTML = '<form class="modal-body"><div class="modal-header"><div><h2 id="checklist-tools-title">'+
+      (isList?'Edit Spesifikasi':editing?'Ubah Spesifikasi':'Tambah Spesifikasi')+'</h2><p class="muted">'+esc(entry[1])+
+      '</p></div><button type="button" class="secondary" data-close>Tutup</button></div>'+field+
+      '<p class="error" role="status"></p><div class="modal-actions">'+actions+'</div></form>';
+    const form = dialog.querySelector('form');
+    const status = form.querySelector('[role="status"]');
+    const setSelection = () => {
+      selected = form.elements.option.value;
+      for (const button of form.querySelectorAll('[data-edit],[data-delete]')) button.disabled = !selected;
+    };
+    async function save(action, value) {
+      if (busy) return;
+      busy = true;
+      form.inert = true;
+      try {
+        if (action === 'edit') await rmisCall('renameMaterialOption',scope,selected,value);
+        else await rmisCall('changeMaterialOption',scope,value,action==='delete'?selected:null);
+        await loadMasterData();
+        render();
+        selected = available().find(row=>row.option_value===value)?.option_id || '';
+        show();
+      } catch (error) {
+        status.textContent = error.message || 'Perubahan tidak dapat disimpan.';
+      } finally {
+        busy = false;
+        form.inert = false;
+      }
+    }
+    form.querySelector('[data-close]').onclick = () => { if (!busy) dialog.close(); };
+    dialog.oncancel = event => { if (busy) event.preventDefault(); };
+    if (isList) {
+      setSelection();
+      form.elements.option.onchange = setSelection;
+      form.querySelector('[data-add]').onclick = () => show('add');
+      form.querySelector('[data-edit]').onclick = () => show('edit');
+      form.querySelector('[data-delete]').onclick = () => {
+        const current = available().find(row=>row.option_id===selected);
+        if (current && confirm('Hapus spesifikasi "'+current.option_value+'"?')) save('delete','');
+      };
+      form.onsubmit = event => event.preventDefault();
+    } else {
+      form.querySelector('[data-back]').onclick = () => show();
+      form.onsubmit = event => {
+        event.preventDefault();
+        const value = form.elements.value.value.trim();
+        if (value) save(mode,value);
+        else status.textContent='Isi nama spesifikasi.';
+      };
+      form.elements.value.focus();
+    }
+  }
+  show();
+  dialog.showModal();
+}
 function openChecklistTools(itemId) {
   const dialog = document.getElementById('checklist-tools');
   const entry = all.find(([id]) => id === itemId);
   if (itemId && !entry) return;
   const canManage = rmisLive && canManageDcip();
+  if (entry && canManage) return openMaterialOptionEditor(entry);
   const scope = { division_id: s.division, position_id: rmisPosition(s.position)?.master_id, item_id: itemId };
   const materials = rmisOptions(s.position).filter(row => row.item_id === itemId &&
     row.option_type === 'REGULER' && !row.retired);
@@ -1333,7 +1406,7 @@ async function startAuthenticatedApp() {
   const authApp = document.getElementById('auth-app');
   const app = document.getElementById('app');
   const settingsButton = document.getElementById('open-settings');
-  const {createDcipApi} = await import('./dcip-api.js?v=position-area');
+  const {createDcipApi} = await import('./dcip-api.js?v=material-editor');
   dcipApi = await createDcipApi();
   async function showSession() {
     const profile = await dcipApi.currentProfile();
