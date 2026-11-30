@@ -227,6 +227,11 @@ export async function createDcipApi() {
     async rmisHapusInspeksi(_divisionId, inspectionId) {
       checked(await supabase.rpc('delete_inspection', {p_inspection_id: inspectionId}))
     },
+    async rmisTambahRentangKamar(propertyId, areaId, start, end) {
+      return checked(await supabase.rpc('add_room_range', {
+        p_property_id: propertyId, p_area_id: areaId, p_start: start, p_end: end
+      }))
+    },
     async rmisTambahLokasi(propertyId, areaId, name) {
       const row = checked(await supabase.from('locations').insert({
         property_id: propertyId, area_id: areaId, name
