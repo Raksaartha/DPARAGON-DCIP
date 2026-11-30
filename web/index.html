@@ -470,6 +470,77 @@ function openAddChecklistComponent(scope) {
   };
   dialog.showModal();
 }
+async function openBulkChecklistTools(scope) {
+  const dialog = document.getElementById('checklist-tools');
+  const items = [...new Map(rmisOptions(s.position).filter(row=>!row.item_retired)
+    .map(row=>[row.item_id,row.item_name])).entries()];
+  const checks = (name, entries) => entries.map(([id,label]) =>
+    `<label class="choice"><input type="checkbox" name="${name}" value="${esc(id)}"> ${esc(label)}</label>`).join('');
+  dialog.innerHTML = `<form class="modal-body"><div class="modal-header"><div>
+    <h2 id="checklist-tools-title">Kelola Beberapa Komponen</h2>
+    <p class="muted">${esc(getDivision()?.name)} · ${esc(s.position)}</p></div>
+    <button type="button" class="secondary" data-close>Tutup</button></div>
+    <div class="field"><label for="bulk-action">Tindakan</label><select id="bulk-action" name="action">
+    <option value="retire">Hapus dari katalog</option><option value="add">Tambahkan ke kamar terpilih</option>
+    <option value="remove">Lepas dari kamar terpilih</option></select></div>
+    <fieldset><legend>Komponen</legend>${checks('items',items) || '<p class="muted">Belum ada komponen.</p>'}</fieldset>
+    <div class="field hidden" id="bulk-new"><label for="bulk-new-name">Nama komponen baru (opsional)</label>
+    <input id="bulk-new-name" name="newName" maxlength="120"></div>
+    <fieldset class="hidden" id="bulk-rooms"><legend>Kamar terdata di properti ini</legend><p class="muted">Memuat kamar...</p></fieldset>
+    <p class="error" role="status"></p><div class="modal-actions"><button type="submit">Terapkan</button></div></form>`;
+  const form = dialog.querySelector('form');
+  const status = form.querySelector('[role="status"]');
+  const roomList = form.querySelector('#bulk-rooms');
+  let busy = false;
+  dialog.oncancel = event => { if (busy) event.preventDefault(); };
+  form.querySelector('[data-close]').onclick = () => { if (!busy) dialog.close(); };
+  form.elements.action.onchange = () => {
+    roomList.classList.toggle('hidden',form.elements.action.value==='retire');
+    form.querySelector('#bulk-new').classList.toggle('hidden',form.elements.action.value!=='add');
+    status.textContent = '';
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const values = new FormData(form);
+    const action = values.get('action');
+    const ids = values.getAll('items');
+    const rooms = values.getAll('rooms');
+    const newName = action==='add' ? values.get('newName').trim() : '';
+    if (!ids.length && !newName) { status.textContent='Pilih komponen atau isi nama komponen baru.'; return; }
+    if (action!=='retire' && !rooms.length) { status.textContent='Pilih kamar terdata.'; return; }
+    const names = items.filter(([id])=>ids.includes(id)).map(([,name])=>name);
+    if (action!=='add' && !confirm('Hapus ' + names.join(', ') + ' pada kode posisi ' + s.position +
+        (action==='retire' ? ' dari katalog divisi ini?' : ' dari ' + rooms.length + ' kamar terpilih?') +
+        ' Hasil sebelumnya tetap tersimpan.')) return;
+    busy = true;
+    form.inert = true;
+    try {
+      await rmisCall('manageRoomChecklist',scope.division_id,scope.position_id,rooms,ids,action,newName);
+      await loadMasterData();
+      dialog.close();
+      positionNotice = 'Perubahan komponen berhasil disimpan.';
+      render();
+    } catch (error) {
+      status.textContent = error.message || 'Perubahan tidak dapat disimpan.';
+    } finally {
+      busy = false;
+      form.inert = false;
+    }
+  };
+  dialog.showModal();
+  try {
+    const ids = new Set(await rmisCall('savedChecklistRooms',scope.division_id,scope.position_id,s.property));
+    const sorter = new Intl.Collator('id-ID',{numeric:true});
+    const rooms = locations.filter(row=>row.propertyId===s.property && isIndoorArea(row.areaPosition) && ids.has(row.id))
+      .sort((a,b)=>sorter.compare(a.name,b.name));
+    roomList.innerHTML = '<legend>Kamar terdata di properti ini</legend>' +
+      (checks('rooms',rooms.map(row=>[row.id,locationDisplayName(row.name,row.areaPosition)])) ||
+        '<p class="muted">Belum ada kamar terdata untuk kode posisi ini.</p>');
+  } catch (error) {
+    roomList.innerHTML = '<legend>Kamar terdata di properti ini</legend><p class="error">Daftar kamar gagal dimuat.</p>';
+  }
+}
 function openChecklistTools(itemId) {
   const dialog = document.getElementById('checklist-tools');
   const entry = all.find(([id]) => id === itemId);
@@ -479,7 +550,7 @@ function openChecklistTools(itemId) {
   const materials = rmisOptions(s.position).filter(row => row.item_id === itemId &&
     row.option_type === 'REGULER' && !row.retired);
   const content = !entry
-    ? '<div class="field"><label for="component-search">Cari komponen</label><input id="component-search" type="search" autocomplete="off"></div><div class="field"><label for="component-choice">Komponen</label><select id="component-choice" name="component" required>' +
+    ? '<div class="field"><label for="component-choice">Komponen</label><select id="component-choice" name="component" required>' +
       options(all.map(([id,name]) => [id,name]), '', 'Pilih komponen') + '</select></div>'
     : canManage
       ? '<div class="field"><label for="new-spec">Spesifikasi baru</label><input id="new-spec" name="value" maxlength="120" required></div>' +
@@ -487,7 +558,7 @@ function openChecklistTools(itemId) {
         options(materials.map(row => [row.option_id,row.option_value]), '', 'Pilih opsi') + '</select></div>'
       : '<p class="muted">Usulkan spesifikasi baru untuk ditinjau admin.</p>';
   const actions = !entry ? '<button type="submit">Buka komponen</button><button type="button" class="secondary" data-new-component>' + (canManage ? 'Buat Komponen Baru' : 'Ajukan Komponen') + '</button>' +
-    (canManage ? '<button type="button" class="danger-button" data-remove-component disabled>Hapus Komponen</button>' : '')
+    (canManage ? '<button type="button" class="secondary" data-bulk-components>Kelola Beberapa Komponen</button>' : '')
     : canManage ? '<button type="submit">Tambah</button><button type="button" class="danger-button" data-remove>Hapus opsi</button><button type="button" class="danger-button" data-remove-component>Hapus Komponen</button>'
     : '<button type="button" data-propose>Ajukan spesifikasi</button>';
   dialog.innerHTML = '<form class="modal-body"><div class="modal-header"><div><h2 id="checklist-tools-title">' +
@@ -504,7 +575,7 @@ function openChecklistTools(itemId) {
     form.inert = true;
     try {
       if (componentId) {
-        await rmisCall('retireChecklistComponent', { division_id: scope.division_id, position_id: scope.position_id, id: componentId });
+        await rmisCall('manageRoomChecklist', scope.division_id, scope.position_id, [], [componentId], 'retire');
       } else {
         await rmisCall('changeMaterialOption', scope, value, removeId);
       }
@@ -532,25 +603,10 @@ function openChecklistTools(itemId) {
       else status.textContent = 'Isi spesifikasi baru.';
     }
   };
-  if (!entry) {
-    const select = form.elements.component;
-    form.querySelector('#component-search').addEventListener('input', event => {
-      const search = event.target.value.trim().toLocaleLowerCase('id-ID');
-      const matches = all.filter(([,name]) => name.toLocaleLowerCase('id-ID').includes(search));
-      const value = select.value;
-      select.innerHTML = options(matches.map(([id,name]) => [id,name]), value,
-        matches.length ? 'Pilih komponen' : 'Komponen tidak ditemukan');
-      select.dispatchEvent(new Event('change'));
-    });
-  }
-  if (!entry && canManage) {
-    form.elements.component.addEventListener('change', () => {
-      form.querySelector('[data-remove-component]').disabled = !form.elements.component.value;
-    });
-  }
   form.onclick = event => {
     if (busy) return;
     if (event.target.closest('[data-close]')) dialog.close();
+    if (canManage && event.target.closest('[data-bulk-components]')) { dialog.close(); openBulkChecklistTools(scope); return; }
     if (event.target.closest('[data-new-component]')) {
       dialog.close();
       if (canManage) openAddChecklistComponent(scope);
@@ -563,7 +619,6 @@ function openChecklistTools(itemId) {
     if (canManage && event.target.closest('[data-remove-component]')) {
       const target = entry || all.find(([id]) => id === form.elements.component.value);
       if (!target) { status.textContent = 'Pilih komponen yang akan dihapus.'; return; }
-      if (all.length <= 1) { status.textContent = 'Sisakan minimal satu komponen pada kode posisi ini.'; return; }
       if (confirm('Hapus ' + target[1] + ' dari checklist divisi dan kode posisi ini? Riwayat tetap tersimpan.')) {
         change('', null, target[0]);
       }
@@ -1101,7 +1156,7 @@ async function initializeApp(){locationPositionStatuses=[];catalogRequests=[];tr
 
 // Supabase is the source of truth for master data and inspections.
 const rmisLive = true;
-let rmisMaster = [], rmisCatalog = [], divisionPositions = [];
+let rmisMaster = [], rmisCatalog = [], divisionPositions = [], roomComponents = [];
 const divisionPositionRows = id => {
   const assigned = new Set(divisionPositions.filter(row => row.division_id === id).map(row => row.position_id));
   return rmisType('KODE_POSISI').filter(row => assigned.has(row.master_id));
@@ -1121,18 +1176,23 @@ const rmisOptions = name => rmisCatalog.filter(r =>
 );
 function rmisGroups(name) {
   const items = new Map();
+  const roomId = rmisLocation()?.id;
+  const overrides = new Map(roomComponents
+    .filter(row => row.division_id === s.division && row.position_id === rmisPosition(name)?.master_id && row.location_id === roomId)
+    .map(row => [row.item_id, row.included]));
   for (const r of rmisOptions(name)) {
+    if (!(overrides.get(r.item_id) ?? !r.room_only)) continue;
     if (r.item_retired) continue;
     if (!items.has(r.item_id)) items.set(r.item_id, [r.item_id, r.item_order + '. ' + r.item_name, []]);
     if (!r.retired && !['Lainnya', 'Tidak Ada', 'Belum diketahui'].includes(r.option_value)) items.get(r.item_id)[2].push(r.option_value);
   }
-  return items.size ? [{name, items:[...items.values()]}] : [];
+  return items.size ? [{name, items:[...items.values()].map(([id,label,opts],index)=>[id,(index+1)+'. '+label.replace(/^\d+\.\s*/, ''),opts])}] : [];
 }
 if (rmisLive) {
   positionCodes = [];
   areaPositions = [];
   loadMasterData = async function () {
-    ({master:rmisMaster, katalog:rmisCatalog, divisionPositions} = await rmisCall('rmisMuat'));
+    ({master:rmisMaster, katalog:rmisCatalog, divisionPositions, roomComponents} = await rmisCall('rmisMuat'));
     divisions = rmisType('DIVISI').map(r => ({id:r.master_id, name:r.name}));
     if (activeProfile?.role !== 'admin' && activeProfile?.division_id) {
       divisions = divisions.filter(d => d.id === activeProfile.division_id);
@@ -1269,7 +1329,7 @@ async function startAuthenticatedApp() {
   const authApp = document.getElementById('auth-app');
   const app = document.getElementById('app');
   const settingsButton = document.getElementById('open-settings');
-  const {createDcipApi} = await import('./dcip-api.js?v=room-range');
+  const {createDcipApi} = await import('./dcip-api.js?v=bulk-checklist');
   dcipApi = await createDcipApi();
   async function showSession() {
     const profile = await dcipApi.currentProfile();
