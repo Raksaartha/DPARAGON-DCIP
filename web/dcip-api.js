@@ -177,8 +177,8 @@ export async function createDcipApi() {
         }
       })
     },
-    async addDivisionPosition(divisionId, name) {
-      return checked(await supabase.rpc('add_division_position', {p_division_id: divisionId, p_name: name}))
+    async addDivisionPosition(divisionId, name, areaId) {
+      return checked(await supabase.rpc('add_area_division_position', {p_division_id: divisionId, p_area_id: areaId, p_name: name}))
     },
     async removeDivisionPosition(divisionId, positionId) {
       return checked(await supabase.rpc('remove_division_position', {p_division_id: divisionId, p_position_id: positionId}))
@@ -200,6 +200,7 @@ export async function createDcipApi() {
         value: String(input.value || '').trim(),
         property_id: input.property_id || null,
         location_id: input.location_id || null,
+        area_id: input.area_id || null,
         position_id: input.position_id || null,
         item_id: input.item_id || null
       }).select('id,division_id,request_type,value,property_id,location_id,position_id,item_id,status,created_at').single())
