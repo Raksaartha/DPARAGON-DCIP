@@ -1336,7 +1336,8 @@ if (rmisLive) {
   async function kirim(record, inspectionId) {
     const opsi = rmisOptions(record.position);
     const answers = Object.entries(record.data).filter(([id]) => opsi.some(row => row.item_id === id && !row.item_retired)).map(([itemId, jawaban]) => ({
-      option_id: opsi.find(r => r.item_id === itemId && r.option_value === jawaban.spec)?.option_id || '',
+      option_id: (opsi.find(r => r.item_id === itemId && r.option_value === jawaban.spec) ||
+        opsi.find(r => r.item_id === itemId && r.option_value.trim().toLocaleLowerCase('id-ID') === jawaban.spec.trim().toLocaleLowerCase('id-ID')))?.option_id || '',
       custom_specification: jawaban.custom || ''
     }));
     const result = await rmisCall('rmisSimpanInspeksi', {
