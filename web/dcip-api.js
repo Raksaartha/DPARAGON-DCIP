@@ -90,7 +90,7 @@ export async function createDcipApi() {
       }).select('id').single())
     },
     async rmisMuat() {
-      const tables = ['divisions', 'properties', 'areas', 'position_codes', 'division_position_codes', 'locations', 'material_items', 'material_options']
+      const tables = ['divisions', 'properties', 'cities', 'areas', 'position_codes', 'division_position_codes', 'locations', 'material_items', 'material_options']
       const values = await Promise.all(tables.map(table => readPages(
         () => supabase.from(table).select('*'),
         table === 'division_position_codes' ? ['division_id', 'position_id'] :
@@ -103,6 +103,7 @@ export async function createDcipApi() {
       master = [
         ...rows('DIVISI', data.divisions),
         ...rows('PROPERTI', data.properties),
+        ...rows('KOTA', data.cities),
         ...rows('AREA', data.areas),
         ...rows('KODE_POSISI', data.position_codes),
         ...data.locations.map(row => ({
@@ -240,7 +241,7 @@ export async function createDcipApi() {
         .eq('id', propertyId).select('id,city').single())
     },
     async rmisUbahMaster(type, action, value, city) {
-      const table = {DIVISI:'divisions', PROPERTI:'properties', AREA:'areas', KODE_POSISI:'position_codes'}[type]
+      const table = {DIVISI:'divisions', PROPERTI:'properties', KOTA:'cities', AREA:'areas', KODE_POSISI:'position_codes'}[type]
       if (!table) throw new Error('Jenis master data tidak dikenal.')
       if (action === 'hapus') {
         checked(await supabase.from(table).delete().eq('id', value))
