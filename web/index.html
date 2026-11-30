@@ -1180,8 +1180,10 @@ function rmisGroups(name) {
   const overrides = new Map(roomComponents
     .filter(row => row.division_id === s.division && row.position_id === rmisPosition(name)?.master_id && row.location_id === roomId)
     .map(row => [row.item_id, row.included]));
+  const savedRecord = getEditingRecord();
   for (const r of rmisOptions(name)) {
-    if (!(overrides.get(r.item_id) ?? !r.room_only)) continue;
+    const inSavedChecklist = savedRecord ? Object.hasOwn(savedRecord.data || {}, r.item_id) : !r.room_only;
+    if (!(overrides.get(r.item_id) ?? inSavedChecklist)) continue;
     if (r.item_retired) continue;
     if (!items.has(r.item_id)) items.set(r.item_id, [r.item_id, r.item_order + '. ' + r.item_name, []]);
     if (!r.retired && !['Lainnya', 'Tidak Ada', 'Belum diketahui'].includes(r.option_value)) items.get(r.item_id)[2].push(r.option_value);
